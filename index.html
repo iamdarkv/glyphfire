@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Glyphfire (ASCII Studio - DarkV)</title>
+<title>Glyphfire (ASCII Studio) - DarkV</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#e9eef6;--card:#fff;--ink:#17224a;--mute:#56618a;--line:#b9c3dc;--hot:#c4186c;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -43,8 +43,8 @@ canvas{cursor:zoom-in;display:block;max-width:100%;height:auto;margin:auto}
     <select id="bg"><option value="">Để trống</option><option>⬜</option><option>⬛</option><option>🌸</option><option>⭐</option></select></div>
   </div>
   <div id="pImg" hidden>
-    <label for="file">Ảnh của bạn</label>
-    <input id="file" type="file" accept="image/*">
+    <label for="file">Ảnh hoặc video của bạn</label>
+    <input id="file" type="file" accept="image/*,video/*">
     <label for="style">Kiểu tranh</label>
     <select id="style"><option value="word">Hình tạo bằng chữ của bạn</option><option value="braille">Braille siêu mịn</option><option value="emoji">Ghép emoji</option><option value="ascii">Ký tự ASCII</option></select>
     <div id="wbox"><label for="cut">Tách nền (kéo cao để bỏ nhiều nền hơn)</label><input id="cut" type="range" min="0" max="200" value="60"><label for="word">Chữ dùng để ghép (cách nhau bằng dấu ,)</label><input id="word" value="YÊU,THƯƠNG"></div>
@@ -54,7 +54,13 @@ canvas{cursor:zoom-in;display:block;max-width:100%;height:auto;margin:auto}
   <label for="size">Độ chi tiết</label>
   <input id="size" type="range" min="20" max="1000" value="100"><input id="num" type="number" min="20" max="1000" value="100" aria-label="Độ chi tiết (số ô ngang)">
   <label for="fx">Hình động</label>
-  <select id="fx"><option value="">Không (ảnh tĩnh)</option><option value="inferno">Inferno (lửa dữ dội)</option><option value="fire">Ngọn lửa cháy (màu lửa)</option><option value="firec">Ngọn lửa cháy (giữ màu ảnh)</option><option value="flow">Chữ chạy vòng trong hình</option><option value="wave">Sóng lấp lánh</option><option value="flap">Vỗ cánh</option></select>
+  <select id="fx"><option value="">Không (ảnh tĩnh)</option><option value="brush">Cọ vẽ: tự chọn vùng chuyển động</option><option value="inferno">Inferno (lửa dữ dội)</option><option value="fire">Ngọn lửa cháy (màu lửa)</option><option value="firec">Ngọn lửa cháy (giữ màu ảnh)</option><option value="flow">Chữ chạy vòng trong hình</option><option value="wave">Sóng lấp lánh</option><option value="flap">Vỗ cánh</option></select>
+  <div id="bbox" hidden>
+    <label for="bt">Kiểu chuyển động của cọ</label>
+    <select id="bt"><option value="1">Vẫy (lên xuống)</option><option value="2">Gợn sóng (trái phải)</option><option value="3">Cháy bập bùng</option><option value="4">Đập cánh (tô cả hai cánh)</option><option value="0">Tẩy</option></select>
+    <label for="br">Cỡ cọ</label><input id="br" type="range" min="2" max="30" value="10">
+    <div class="row"><button id="mode" class="main">Xem chuyển động</button><button id="clr">Xoá vùng tô</button></div>
+  </div>
   <div class="row"><button id="vid" hidden>Tải video</button></div>
   <div class="row"><button class="main" id="save" hidden>Tải ảnh PNG</button><button class="main" id="svg" hidden>Tải SVG siêu nét</button><button id="copy">Sao chép chữ</button></div>
   <p id="msg" role="status"></p>
@@ -126,7 +132,7 @@ function textGrid(){
 function imgGrid(){
   if(!photo)return null;
   const style=$('style').value,q0=photo.height/photo.width*(style==='emoji'?1:style==='braille'?.5:10/18);
-  let w=+$('size').value,h=Math.round(w*q0);if(h>1000){w=Math.round(w*1000/h);h=1000}h=Math.max(1,h);
+  let w=isVid()?Math.min(160,+$('size').value):+$('size').value,h=Math.round(w*q0);if(h>1000){w=Math.round(w*1000/h);h=1000}h=Math.max(1,h);
   if(style==='braille'){
     const W=w*2,H=h*4;
     src.width=W;src.height=H;sx.fillStyle='#000';sx.fillRect(0,0,W,H);sx.filter='contrast(1.3)';sx.drawImage(photo,0,0,W,H);sx.filter='none';
@@ -153,7 +159,7 @@ function imgGrid(){
       else{const t=lum<110?(110-lum)/160:0,m=v=>Math.round(v+(255-v)*t),col=`rgb(${m(r)},${m(g)},${m(b)})`;
         row.push(far<cut?{c:':',col}:{c:word[k++%word.length],col})}
     }
-    else{const ramp='@%#*+=-:. ';row.push({c:ramp[Math.min(9,Math.floor((.299*r+.587*g+.114*b)/25.6))]})}
+    else{const ramp=' .:-=+*#%@';row.push({c:ramp[Math.min(9,Math.floor((.299*r+.587*g+.114*b)/25.6))],col:`rgb(${r},${g},${b})`})}
   }rows.push(row)}
   return rows;
 }
@@ -163,19 +169,22 @@ function render(){
   if(!g||!g.length){out.width=out.height=0;plain='';last=null;play();$('msg').textContent=mode==='text'?'Hãy nhập chữ để tạo tranh.':'Chọn một ảnh từ máy của bạn để bắt đầu.';return}
   const sq=style==='emoji',br=style==='braille',cw=sq?14:br?8:10,ch=sq?14:br?16:18;
   const cols=Math.max(...g.map(r=>r.length)),pad=mode==='img'?0:24,W=cols*cw+pad*2,H=mode==='img'?W*photo.height/photo.width:g.length*ch+pad*2,touch=navigator.maxTouchPoints>1,k=Math.min(touch?4:6,(touch?8000:12000)/Math.max(W,H),Math.sqrt((touch?16e6:64e6)/(W*H))),sprites={};
-  out.width=W*k;out.height=H*k;ox.scale(k,mode==='img'?k*H/(g.length*ch):k);
-  const th=$('theme').value,paper=sq||(style==='ascii'&&mode==='img');
+  if(isVid())k=1280/Math.max(W,H);
+  const ow=Math.round(W*k/2)*2,oh=Math.round(H*k/2)*2;if(out.width!==ow||out.height!==oh){out.width=ow;out.height=oh}ox.setTransform(1,0,0,1,0,0);ox.clearRect(0,0,ow,oh);ox.scale(k,mode==='img'?k*H/(g.length*ch):k);
+  const th=$('theme').value,paper=sq;
   ox.fillStyle=paper?'#fff':th==='mono'?'#000':'#220a22';ox.fillRect(0,0,W,mode==='img'?g.length*ch:H);
   let paint=th==='term'?'#4dff88':'#fff';
   if(th==='neon'){paint=ox.createLinearGradient(0,0,W,H);paint.addColorStop(0,'#35e0ff');paint.addColorStop(.5,'#a97bff');paint.addColorStop(1,'#ff5fa8')}
   if(paper)paint='#17224a';
+  if(th==='orig'&&mode==='text')paint='#ff8fc4';
   ox.font=sq?'600 12px '+FONT:'700 16px "DejaVu Sans Mono",Menlo,Consolas,monospace';ox.textAlign='center';ox.textBaseline='middle';
-  g.forEach((r,y)=>r.forEach((c,x)=>{if(c.empty||(blank(c)&&!c.bg))return;const X=pad+x*cw,Y=pad+y*ch;if(c.bg){ox.fillStyle=c.bg;ox.fillRect(X,Y,cw+.5,ch+.5)}ox.fillStyle=(th==='orig'||style==='word')&&c.col||paint;
+  g.forEach((r,y)=>r.forEach((c,x)=>{if(c.empty||(blank(c)&&!c.bg))return;const X=pad+x*cw,Y=pad+y*ch;if(c.bg){ox.fillStyle=c.bg;ox.fillRect(X,Y,cw+.5,ch+.5)}ox.fillStyle=th==='orig'&&c.col||paint;
     if(br){const v=c.c.charCodeAt(0)-10240;[0,1,2,6,3,4,5,7].forEach((bit,n)=>{if(v>>bit&1){const px=X+2+(n>3?4:0),py=Y+2+n%4*4;if(k<1)ox.fillRect(px-1.7,py-1.7,3.4,3.4);else{ox.beginPath();ox.arc(px,py,1.7,0,7);ox.fill()}}})}
     else if(c.c==='█')ox.fillRect(X,Y,cw+.4,ch+.4);
     else if(sq){let p=sprites[c.c];if(!p){p=sprites[c.c]=document.createElement('canvas');p.width=p.height=Math.max(2,Math.ceil(14*k));const q=p.getContext('2d');q.font='600 '+p.width*.85+'px '+FONT;q.textAlign='center';q.textBaseline='middle';q.fillStyle='#17224a';q.fillText(c.c,p.width/2,p.width*.54,p.width)}ox.drawImage(p,X,Y,14,14)}
     else ox.fillText(c.c,X+cw/2,Y+ch/2,sq?cw:cw+2)}));
-  const cells=[];g.forEach((r,y)=>r.forEach((c,x)=>{if(!c.empty&&(!blank(c)||c.bg))cells.push([x,y,c.c,(th==='orig'||style==='word')&&c.col||null])}));
+  if(isVid()){last=null;an.hidden=true;out.hidden=false;$('vid').hidden=!(downloads&&window.MediaRecorder);return}
+  const cells=[];g.forEach((r,y)=>r.forEach((c,x)=>{if(!c.empty&&(!blank(c)||c.bg))cells.push([x,y,c.c,th==='orig'&&c.col||null])}));
   const rows={};cells.forEach(c=>(rows[c[1]]=rows[c[1]]||[]).push(c));
   const bgc=paper?'#fff':th==='mono'?'#000':'#220a22';
   last={g,bgc,th,sq,style,sy:mode==='img'?H/(g.length*ch):1,rows:Object.values(rows),paint,font:ox.font,cells,cw,ch,pad,W,H,kx:k,ky:mode==='img'?k*H/(g.length*ch):k,paper};play();
@@ -225,6 +234,7 @@ function inferno(p){
 function frame(ms){
   const L=last,fx=$('fx').value,p=(ms%LOOP)/LOOP,A=an.width,B=an.height,z=A/L.W,sy=L.ky/L.kx;
   if(fx==='inferno'){inferno(p);return}
+  if(fx==='brush'){brush(p);return}
   ax.globalCompositeOperation='source-over';ax.fillStyle=L.paper?'#fff':'#220a22';ax.fillRect(0,0,A,B);
   if(fx==='flap'){const f=.72+.28*Math.abs(Math.cos(p*Math.PI*6));ax.drawImage(out,A*(1-f)/2,Math.sin(p*Math.PI*6)*B*.012,A*f,B)}
   else if(fx.startsWith('fire')){
@@ -248,7 +258,60 @@ function frame(ms){
       ax.drawImage(out,(L.pad+x*L.cw)*L.kx,(L.pad+y*L.ch)*L.ky,w,h,(L.pad+x*L.cw)*z,(L.pad+y*L.ch)*sy*z+Math.sin(ph)*dh*.35,dw,dh)});
     ax.globalAlpha=1}
 }
+const MN=200,mask=new Uint8Array(MN*MN),TINT=['','#35e0ff','#4dff88','#ff7a1a','#ff5fa8'];let painting=true,down=false;
+function brush(p){
+  const L=last,A=an.width,B=an.height,z=A/L.W,T=Math.PI*2*p;
+  ax.globalCompositeOperation='source-over';ax.globalAlpha=1;ax.fillStyle=L.bgc;ax.fillRect(0,0,A,B);
+  ax.save();ax.scale(z,z*L.ky/L.kx);ax.font=L.font;ax.textAlign='center';ax.textBaseline='middle';
+  const H=L.H/(L.ky/L.kx),list=L.cells.map(c=>{const X=L.pad+c[0]*L.cw+L.cw/2,Y=L.pad+c[1]*L.ch+L.ch/2,u=X/L.W,v=Y/H;
+    return [c,X,Y,u,v,mask[Math.min(MN-1,v*MN|0)*MN+Math.min(MN-1,u*MN|0)]]});
+  let a=1e9,b=-1e9;list.forEach(i=>{if(i[5]===4){a=Math.min(a,i[1]);b=Math.max(b,i[1])}});const mid=(a+b)/2;
+  list.forEach(([c,X,Y,u,v,m])=>{let x=X,y=Y;
+    if(!painting){
+      if(m===1)y+=Math.sin(2*T-u*10)*L.H*.018;
+      else if(m===2)x+=Math.sin(2*T-v*16)*L.W*.012;
+      else if(m===3){const n=noise(u*25,v*18+p*64)-.5;x+=n*L.cw*2.5;y-=Math.abs(n)*L.ch*2}
+      else if(m===4){const f=.65+.35*Math.abs(Math.cos(T*2));x=mid+(X-mid)*f;y-=(1-f)*Math.abs(X-mid)*.5}}
+    ax.fillStyle=painting&&m?TINT[m]:c[3]||L.paint;ax.fillText(c[2],x,y,L.cw+2)});
+  ax.restore();
+}
+function dab(e){
+  if(!down||!painting||$('fx').value!=='brush')return;
+  const q=an.getBoundingClientRect(),x=(e.clientX-q.left)/q.width*MN,y=(e.clientY-q.top)/q.height*MN,rx=+$('br').value,ry=rx*q.width/q.height,t=+$('bt').value;
+  for(let j=Math.max(0,y-ry|0);j<Math.min(MN,y+ry);j++)for(let i=Math.max(0,x-rx|0);i<Math.min(MN,x+rx);i++)if(((i-x)/rx)**2+((j-y)/ry)**2<=1)mask[j*MN+i]=t;
+}
+an.addEventListener('pointerdown',e=>{down=true;an.setPointerCapture(e.pointerId);dab(e)});
+an.addEventListener('pointermove',dab);
+['pointerup','pointercancel'].forEach(n=>an.addEventListener(n,()=>down=false));
+function setPaint(v){painting=v;$('mode').textContent=v?'Xem chuyển động':'Tô tiếp';an.style.touchAction=v&&$('fx').value==='brush'?'none':'auto';an.style.cursor=v&&$('fx').value==='brush'?'crosshair':'auto'}
+$('mode').onclick=()=>setPaint(!painting);
+$('clr').onclick=()=>{mask.fill(0);setPaint(true)};
+const isVid=()=>mode==='img'&&photo&&photo.tagName==='VIDEO';
+let vt=0,audio=null;
+function vloop(n){if(!photo||photo.tagName!=='VIDEO')return;requestAnimationFrame(vloop);if(mode==='img'&&!photo.paused&&n-vt>40){vt=n;render()}}
+function loadVideo(f){
+  if(photo&&photo.pause)photo.pause();
+  const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;audio=null;
+  v.onloadeddata=()=>{v.width=v.videoWidth;v.height=v.videoHeight;photo=v;cancelAnimationFrame(raf);v.play();render();requestAnimationFrame(vloop)};
+  v.onerror=()=>$('msg').textContent='Không đọc được video này. Hãy thử MP4 (H.264).';
+  v.src=URL.createObjectURL(f);
+}
+async function recordVideo(){
+  const v=photo,type=['video/mp4','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+  if(!type||!out.captureStream){$('msg').textContent='Trình duyệt này không quay được video. Hãy thử Chrome.';return}
+  const stream=out.captureStream(30);
+  try{if(!audio){const c=new AudioContext(),d=c.createMediaStreamDestination();c.createMediaElementSource(v).connect(d);audio={c,d}}
+    await audio.c.resume();v.muted=false;audio.d.stream.getAudioTracks().forEach(t=>stream.addTrack(t.clone()))}catch(e){}
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:12e6}),parts=[],sec=Math.min(60,v.duration||10);
+  $('vid').disabled=true;v.pause();v.currentTime=0;await new Promise(r=>v.onseeked=r);
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=async()=>{$('vid').disabled=false;try{await downloads.save({filename:'glyphfire.'+type.split('/')[1],data:new Blob(parts,{type})});$('msg').textContent='Đã tải video.'}catch(e){$('msg').textContent='Chưa tải được video.'}};
+  rec.start();await v.play();setTimeout(()=>rec.stop(),sec*1000);
+  $('msg').textContent='Đang quay '+Math.round(sec)+' giây, giữ nguyên trang…';
+}
 function play(){
+  if(isVid())return;
+  $('bbox').hidden=$('fx').value!=='brush';an.style.touchAction=painting&&$('fx').value==='brush'?'none':'auto';
   cancelAnimationFrame(raf);const on=!!(last&&$('fx').value);an.hidden=!on;out.hidden=on;$('vid').hidden=!(on&&downloads&&window.MediaRecorder);
   if(!on)return;const z=2160/Math.max(last.W,last.H);
   let aw=last.W,ah=last.H;
@@ -259,18 +322,19 @@ function play(){
 $('fx').onchange=play;
 function toSvg(){
   const L=last,E=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),f=v=>+v.toFixed(2);
-  const base=L.paper?'#17224a':L.th==='term'?'#4dff88':L.th==='neon'?'url(#n)':'#fff';
+  const base=L.paper?'#17224a':typeof L.paint==='string'?L.paint:L.th==='term'?'#4dff88':L.th==='neon'?'url(#n)':'#fff';
   const o=[`<svg xmlns="http://www.w3.org/2000/svg" width="${f(L.W*4)}" height="${f(L.H*4)}" viewBox="0 0 ${f(L.W)} ${f(L.H)}"><defs><linearGradient id="n" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${f(L.W)}" y2="${f(L.H)}"><stop stop-color="#35e0ff"/><stop offset=".5" stop-color="#a97bff"/><stop offset="1" stop-color="#ff5fa8"/></linearGradient></defs><rect width="100%" height="100%" fill="${L.bgc}"/><g transform="scale(1,${L.sy})" font-family="DejaVu Sans Mono,Menlo,Consolas,monospace" font-size="${L.sq?12:16}" font-weight="700" text-anchor="middle">`];
-  L.g.forEach((r,y)=>r.forEach((c,x)=>{if(c.empty||(blank(c)&&!c.bg))return;const X=L.pad+x*L.cw,Y=L.pad+y*L.ch,col=(L.th==='orig'||L.style==='word')&&c.col||base;
+  L.g.forEach((r,y)=>r.forEach((c,x)=>{if(c.empty||(blank(c)&&!c.bg))return;const X=L.pad+x*L.cw,Y=L.pad+y*L.ch,col=L.th==='orig'&&c.col||base;
     if(c.c==='█')o.push(`<rect x="${X}" y="${Y}" width="${L.cw+.4}" height="${L.ch+.4}" fill="${col}"/>`);
     else o.push(`<text x="${X+L.cw/2}" y="${f(Y+L.ch*.5+(L.sq?4:5.5))}" fill="${col}">${E(c.c)}</text>`)}));
   return o.join('')+'</g></svg>';
 }
 $('svg').onclick=async()=>{if(!last)return;try{await downloads.save({filename:'glyphfire.svg',data:new Blob([toSvg()],{type:'image/svg+xml'})});$('msg').textContent='Đã tải SVG.'}catch(e){$('msg').textContent='Chưa tải được SVG.'}};
 $('vid').onclick=()=>{
+  if(isVid()){recordVideo();return}
   const type=['video/mp4','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
   if(!type||!an.captureStream){$('msg').textContent='Trình duyệt này không quay được video. Hãy thử Chrome.';return}
-  play();const rec=new MediaRecorder(an.captureStream(30),{mimeType:type,videoBitsPerSecond:2e7}),parts=[];
+  setPaint(false);play();const rec=new MediaRecorder(an.captureStream(30),{mimeType:type,videoBitsPerSecond:2e7}),parts=[];
   $('vid').disabled=true;$('msg').textContent='Đang quay 6 giây, giữ nguyên trang…';
   rec.ondataavailable=e=>parts.push(e.data);
   rec.onstop=async()=>{$('vid').disabled=false;try{await downloads.save({filename:'tranh-dong.'+type.split('/')[1],data:new Blob(parts,{type})});$('msg').textContent='Đã tải video.'}catch(e){$('msg').textContent='Chưa tải được video.'}};
@@ -285,11 +349,11 @@ $('style').onchange=()=>{$('wbox').hidden=$('style').value!=='word';render()};
 function setMode(m){mode=m;$('pText').hidden=m!=='text';$('pImg').hidden=m!=='img';$('tText').setAttribute('aria-pressed',m==='text');$('tImg').setAttribute('aria-pressed',m==='img');render()}
 $('tText').onclick=()=>setMode('text');$('tImg').onclick=()=>setMode('img');
 out.onclick=()=>{const z=out.style.maxWidth==='none';out.style.maxWidth=z?'':'none';out.style.cursor=z?'zoom-in':'zoom-out'};
-$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image(),r=new FileReader();
-  im.onload=()=>{photo=im;render()};im.onerror=()=>$('msg').textContent='Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG.';
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.type.startsWith('video')){loadVideo(f);return}if(photo&&photo.pause)photo.pause();const im=new Image(),r=new FileReader();
+  im.onload=()=>{photo=im;mask.fill(0);setPaint(true);render()};im.onerror=()=>$('msg').textContent='Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG.';
   r.onload=()=>im.src=r.result;r.readAsDataURL(f)};
 $('copy').onclick=async()=>{if(!plain)return;try{await navigator.clipboard.writeText(plain);$('msg').textContent='Đã sao chép.'}catch(e){$('msg').textContent='Trình duyệt không cho sao chép. Hãy tải ảnh PNG.'}};
-$('save').onclick=()=>{if(!plain)return;out.toBlob(async b=>{try{await downloads.save({filename:'tranh-chu.png',data:b});$('msg').textContent='Đã tải ảnh.'}catch(e){$('msg').textContent='Chưa tải được ảnh.'}})};
+$('save').onclick=()=>{if(!plain)return;out.toBlob(async b=>{try{await downloads.save({filename:'glyphfire-'+$('theme').value+'.png',data:b});$('msg').textContent='Đã tải ảnh.'}catch(e){$('msg').textContent='Chưa tải được ảnh.'}})};
 (async()=>{downloads=window.claude?await window.claude.use('downloads'):{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}};$('save').hidden=$('svg').hidden=!downloads;play()})();
 (document.fonts?document.fonts.load('800 20px "Be Vietnam Pro"','YÊU'):Promise.resolve()).then(render,render);
 </script>
