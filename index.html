@@ -49,6 +49,8 @@ canvas{cursor:zoom-in;display:block;max-width:100%;height:auto;margin:auto}
     <select id="style"><option value="word">Hình tạo bằng chữ của bạn</option><option value="braille">Braille siêu mịn</option><option value="emoji">Ghép emoji</option><option value="ascii">Ký tự ASCII</option></select>
     <div id="wbox"><label for="cut">Tách nền (kéo cao để bỏ nhiều nền hơn)</label><input id="cut" type="range" min="0" max="200" value="60"><label for="word">Chữ dùng để ghép (cách nhau bằng dấu ,)</label><input id="word" value="YÊU,THƯƠNG"></div>
   </div>
+  <label for="paper">Nền tranh</label>
+  <select id="paper"><option value="auto">Giữ màu nền của ảnh</option><option value="white">Trắng</option><option value="dark">Tối</option></select>
   <label for="theme">Màu</label>
   <select id="theme"><option value="orig">Màu ảnh gốc</option><option value="neon">Neon trên nền đen</option><option value="term">Xanh terminal</option><option value="mono">Trắng đen</option></select>
   <label for="size">Độ chi tiết</label>
@@ -129,6 +131,14 @@ function textGrid(){
   while(rows.length&&rows.at(-1).every(c=>c.c===(bg||(wide?'\u3000':' '))))rows.pop();
   return rows;
 }
+let light=false,bgRGB=[34,10,34];
+const bc=document.createElement('canvas'),bcx=bc.getContext('2d',{willReadFrequently:true});
+function pickPaper(){
+  const sel=$('paper').value;bgRGB=sel==='white'?[255,255,255]:[34,10,34];
+  if(sel==='auto'&&mode==='img'&&photo){bc.width=bc.height=48;bcx.fillStyle='#fff';bcx.fillRect(0,0,48,48);bcx.drawImage(photo,0,0,48,48);
+    const d=bcx.getImageData(0,0,48,48).data;bgRGB=[0,1,2].map(n=>{const a=[];for(let i=0;i<48;i++)for(const p of [i,47*48+i,i*48,i*48+47])a.push(d[p*4+n]);return a.sort((x,y)=>x-y)[a.length>>1]})}
+  light=.299*bgRGB[0]+.587*bgRGB[1]+.114*bgRGB[2]>140;
+}
 function imgGrid(){
   if(!photo)return null;
   const style=$('style').value,q0=photo.height/photo.width*(style==='emoji'?1:style==='braille'?.5:10/18);
@@ -138,11 +148,11 @@ function imgGrid(){
     src.width=W;src.height=H;sx.fillStyle='#000';sx.fillRect(0,0,W,H);sx.filter='contrast(1.3)';sx.drawImage(photo,0,0,W,H);sx.filter='none';
     const q=sx.getImageData(0,0,W,H).data,L=new Float32Array(W*H),on=new Uint8Array(W*H);
     for(let i=0;i<W*H;i++)L[i]=.299*q[i*4]+.587*q[i*4+1]+.114*q[i*4+2];
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,n=L[i]>127?255:0,e=(L[i]-n)/16;on[i]=n?1:0;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,n=L[i]>127?255:0,e=(L[i]-n)/16;on[i]=(n?1:0)^(light?1:0);
       if(x+1<W)L[i+1]+=e*7;if(y+1<H){if(x)L[i+W-1]+=e*3;L[i+W]+=e*5;if(x+1<W)L[i+W+1]+=e}}
     const rows=braille((x,y)=>on[y*W+x],W,H);
     rows.forEach((row,y)=>row.forEach((c,x)=>{let r=0,g=0,b=0;for(let j=0;j<4;j++)for(let i=0;i<2;i++){const p=((y*4+j)*W+x*2+i)*4;r+=q[p];g+=q[p+1];b+=q[p+2]}
-      const m=Math.max(r,g,b,1),f=Math.min(255*8/m,1.8)/8;c.col=`rgb(${r*f|0},${g*f|0},${b*f|0})`}));
+      const m=Math.max(r,g,b,1),f=light?1/8:Math.min(255*8/m,1.8)/8;c.col=`rgb(${r*f|0},${g*f|0},${b*f|0})`}));
     return rows;
   }
   const p=style==='emoji'?palette():null,list=$('word').value.split(/[,，]/).map(x=>x.replace(/\s/g,'')).filter(Boolean),word=split(list.length>1?list.join(',')+',':list[0]||'♥');
@@ -156,26 +166,27 @@ function imgGrid(){
     else if(style==='word'){
       const far=Math.hypot(r-back[0],g-back[1],b-back[2]),lum=.299*r+.587*g+.114*b;
       if(far<cut*.6)row.push({c:' '});
-      else{const t=lum<110?(110-lum)/160:0,m=v=>Math.round(v+(255-v)*t),col=`rgb(${m(r)},${m(g)},${m(b)})`;
+      else{const t=lum<110?(110-lum)/160:0,f=lum>170?170/lum:1,m=v=>Math.round(light?v*f:v+(255-v)*t),col=`rgb(${m(r)},${m(g)},${m(b)})`;
         row.push(far<cut?{c:':',col}:{c:word[k++%word.length],col})}
     }
-    else{const ramp=' .:-=+*#%@';row.push({c:ramp[Math.min(9,Math.floor((.299*r+.587*g+.114*b)/25.6))],col:`rgb(${r},${g},${b})`})}
+    else{const ramp=light?'@%#*+=-:. ':' .:-=+*#%@';row.push({c:ramp[Math.min(9,Math.floor((.299*r+.587*g+.114*b)/25.6))],col:`rgb(${r},${g},${b})`})}
   }rows.push(row)}
   return rows;
 }
 function render(){
-  const ts=$('ts').value,style=mode==='text'?ts:$('style').value;
+  pickPaper();const ts=$('ts').value,style=mode==='text'?ts:$('style').value;
   const g=mode==='img'?imgGrid():ts==='emoji'?textGrid():artGrid(ts);
   if(!g||!g.length){out.width=out.height=0;plain='';last=null;play();$('msg').textContent=mode==='text'?'Hãy nhập chữ để tạo tranh.':'Chọn một ảnh từ máy của bạn để bắt đầu.';return}
   const sq=style==='emoji',br=style==='braille',cw=sq?14:br?8:10,ch=sq?14:br?16:18;
   const cols=Math.max(...g.map(r=>r.length)),pad=mode==='img'?0:24,W=cols*cw+pad*2,H=mode==='img'?W*photo.height/photo.width:g.length*ch+pad*2,touch=navigator.maxTouchPoints>1,k=Math.min(touch?4:6,(touch?8000:12000)/Math.max(W,H),Math.sqrt((touch?16e6:64e6)/(W*H))),sprites={};
   if(isVid())k=1280/Math.max(W,H);
   const ow=Math.round(W*k/2)*2,oh=Math.round(H*k/2)*2;if(out.width!==ow||out.height!==oh){out.width=ow;out.height=oh}ox.setTransform(1,0,0,1,0,0);ox.clearRect(0,0,ow,oh);ox.scale(k,mode==='img'?k*H/(g.length*ch):k);
-  const th=$('theme').value,paper=sq;
-  ox.fillStyle=paper?'#fff':th==='mono'?'#000':'#220a22';ox.fillRect(0,0,W,mode==='img'?g.length*ch:H);
+  const th=$('theme').value,paper=light;
+  const bgc='rgb('+bgRGB.join()+')';ox.fillStyle=bgc;ox.fillRect(0,0,W,mode==='img'?g.length*ch:H);
   let paint=th==='term'?'#4dff88':'#fff';
   if(th==='neon'){paint=ox.createLinearGradient(0,0,W,H);paint.addColorStop(0,'#35e0ff');paint.addColorStop(.5,'#a97bff');paint.addColorStop(1,'#ff5fa8')}
-  if(paper)paint='#17224a';
+  if(paper&&th!=='neon')paint=th==='term'?'#0a7a35':'#111';
+  if(sq)paint='#17224a';
   if(th==='orig'&&mode==='text')paint='#ff8fc4';
   ox.font=sq?'600 12px '+FONT:'700 16px "DejaVu Sans Mono",Menlo,Consolas,monospace';ox.textAlign='center';ox.textBaseline='middle';
   g.forEach((r,y)=>r.forEach((c,x)=>{if(c.empty||(blank(c)&&!c.bg))return;const X=pad+x*cw,Y=pad+y*ch;if(c.bg){ox.fillStyle=c.bg;ox.fillRect(X,Y,cw+.5,ch+.5)}ox.fillStyle=th==='orig'&&c.col||paint;
@@ -186,7 +197,6 @@ function render(){
   if(isVid()){last=null;an.hidden=true;out.hidden=false;$('vid').hidden=!(downloads&&window.MediaRecorder);return}
   const cells=[];g.forEach((r,y)=>r.forEach((c,x)=>{if(!c.empty&&(!blank(c)||c.bg))cells.push([x,y,c.c,th==='orig'&&c.col||null])}));
   const rows={};cells.forEach(c=>(rows[c[1]]=rows[c[1]]||[]).push(c));
-  const bgc=paper?'#fff':th==='mono'?'#000':'#220a22';
   last={g,bgc,th,sq,style,sy:mode==='img'?H/(g.length*ch):1,rows:Object.values(rows),paint,font:ox.font,cells,cw,ch,pad,W,H,kx:k,ky:mode==='img'?k*H/(g.length*ch):k,paper};play();
   plain=g.map(r=>r.map(c=>c.c).join('')).join('\n');
   $('msg').textContent=cols+' × '+g.length+' ô. Bấm vào tranh để phóng to.';
@@ -235,7 +245,7 @@ function frame(ms){
   const L=last,fx=$('fx').value,p=(ms%LOOP)/LOOP,A=an.width,B=an.height,z=A/L.W,sy=L.ky/L.kx;
   if(fx==='inferno'){inferno(p);return}
   if(fx==='brush'){brush(p);return}
-  ax.globalCompositeOperation='source-over';ax.fillStyle=L.paper?'#fff':'#220a22';ax.fillRect(0,0,A,B);
+  ax.globalCompositeOperation='source-over';ax.fillStyle=L.bgc;ax.fillRect(0,0,A,B);
   if(fx==='flap'){const f=.72+.28*Math.abs(Math.cos(p*Math.PI*6));ax.drawImage(out,A*(1-f)/2,Math.sin(p*Math.PI*6)*B*.012,A*f,B)}
   else if(fx.startsWith('fire')){
     if(!L.tops){const t={};L.cells.forEach(c=>{if(!t[c[0]]||c[1]<t[c[0]][1])t[c[0]]=c});L.tops=Object.values(t);
@@ -322,7 +332,7 @@ function play(){
 $('fx').onchange=play;
 function toSvg(){
   const L=last,E=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),f=v=>+v.toFixed(2);
-  const base=L.paper?'#17224a':typeof L.paint==='string'?L.paint:L.th==='term'?'#4dff88':L.th==='neon'?'url(#n)':'#fff';
+  const base=typeof L.paint==='string'?L.paint:'url(#n)';
   const o=[`<svg xmlns="http://www.w3.org/2000/svg" width="${f(L.W*4)}" height="${f(L.H*4)}" viewBox="0 0 ${f(L.W)} ${f(L.H)}"><defs><linearGradient id="n" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${f(L.W)}" y2="${f(L.H)}"><stop stop-color="#35e0ff"/><stop offset=".5" stop-color="#a97bff"/><stop offset="1" stop-color="#ff5fa8"/></linearGradient></defs><rect width="100%" height="100%" fill="${L.bgc}"/><g transform="scale(1,${L.sy})" font-family="DejaVu Sans Mono,Menlo,Consolas,monospace" font-size="${L.sq?12:16}" font-weight="700" text-anchor="middle">`];
   L.g.forEach((r,y)=>r.forEach((c,x)=>{if(c.empty||(blank(c)&&!c.bg))return;const X=L.pad+x*L.cw,Y=L.pad+y*L.ch,col=L.th==='orig'&&c.col||base;
     if(c.c==='█')o.push(`<rect x="${X}" y="${Y}" width="${L.cw+.4}" height="${L.ch+.4}" fill="${col}"/>`);
@@ -343,7 +353,7 @@ $('vid').onclick=()=>{
 let t;const later=()=>{clearTimeout(t);$('msg').textContent='Đang tạo…';t=setTimeout(render,+$('size').value>300?600:150)};
 $('size').addEventListener('input',()=>$('num').value=$('size').value);
 $('num').addEventListener('change',()=>{const n=Math.min(1000,Math.max(20,Math.round(+$('num').value)||120));$('num').value=$('size').value=n;later()});
-['text','fill','bg','word','size','theme','ts','cut'].forEach(id=>$(id).addEventListener('input',later));
+['text','fill','bg','word','size','theme','ts','cut','paper'].forEach(id=>$(id).addEventListener('input',later));
 $('ts').addEventListener('change',()=>{$('ebox').hidden=$('ts').value!=='emoji'});
 $('style').onchange=()=>{$('wbox').hidden=$('style').value!=='word';render()};
 function setMode(m){mode=m;$('pText').hidden=m!=='text';$('pImg').hidden=m!=='img';$('tText').setAttribute('aria-pressed',m==='text');$('tImg').setAttribute('aria-pressed',m==='img');render()}
